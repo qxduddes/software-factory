@@ -61,6 +61,21 @@ Pushes and PRs run as **your own GitHub account** (through `gh`). The factory ne
 
 If pushes fail with a credential error inside the sandbox (the macOS keychain may be unreachable from it), tell Claude; don't disable the sandbox.
 
+## 3a. Scan the existing project (once per repo)
+
+Agents have no memory of your product. Before the first `/factory` run, have Claude scan the repo once and write its findings to a file in the repo, so every ticket starts from the same picture. The scan is read-only and runs in your own terminal, outside the factory session:
+
+    cd ../src/REPO
+    claude
+
+Give Claude this prompt:
+
+    Scan this repository and write docs/ARCHITECTURE.md. Cover: what the project does; the folder layout and what each main folder holds; entry points and the main modules and how they connect; data stores and external services; the exact commands to install, build, test and lint (take them from package.json, Makefile, pyproject.toml, go.mod or CI config); coding conventions you can see in the code; and known gotchas. Cite file paths for every claim, and mark anything you could not confirm as "unverified". Change no other file.
+
+Then check the result yourself: a wrong test or lint command makes every ticket fail, so confirm those commands by running them. Commit the file on a branch (for example `docs/architecture`, using the conventional commit `docs(architecture): add codebase overview`), push it, and open a PR to `GITHUB_WORKING_BRANCH`. A teammate reviews and merges it. The factory's worktrees branch from the working branch, so the file only helps tickets once it is merged there.
+
+Re-run the scan after large structural changes, and update the file in a normal PR when conventions change. Agents never edit `docs/ARCHITECTURE.md` on their own; that file is written by people or by this one-time scan, and it is reviewed like any other code.
+
 ## 4. Protect the branches on GitHub (recommended)
 
 The hook blocks merges and direct pushes, but your token itself can merge. GitHub branch protection closes that from the server side. Run once per repo, in your own terminal (not in a factory session: the hook blocks `gh api` there), as a repo admin:
@@ -134,7 +149,7 @@ Because the hook covers the whole factory directory, any Claude session started 
 
 The factory's own files (`.claude/`, `CLAUDE.md`, `.mcp.json`, `setup-factory.sh`, `make-setup-script.sh`) are denied to Claude's edit tools in `.claude/settings.json`, so no agent can weaken them. To change the factory, edit the files in your editor, or temporarily remove the `Edit(...)` deny rules for a maintenance session and put them back afterwards.
 
-Then regenerate the setup script so it does not drift, and **commit** the factory files so a `git restore` can't silently roll them back:
+The factory's live files (`.claude/`, `.github/`, `CLAUDE.md`, `.mcp.json`) are ignored by git, so they are not in the repo. The source of truth is `setup-factory.sh`. After editing a factory file, regenerate the setup script and commit only the regenerated `setup-factory.sh`, `make-setup-script.sh`, `.gitignore` and docs:
 
     ./make-setup-script.sh
 
