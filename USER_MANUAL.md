@@ -36,6 +36,7 @@ After the run: the PR is a **draft**. **You** review it on GitHub, click **Ready
 | `.claude/settings.local.json` points at the right repo (`GITHUB_URL`, `GITHUB_WORKING_BRANCH`, `PROJECT_URL`) | To change repo, see [INSTALLATION.md](INSTALLATION.md) §11 |
 | Ticket has clear acceptance criteria | The spec is only as good as the ticket |
 | Product repo has `origin/<GITHUB_WORKING_BRANCH>` | Worktrees branch from it |
+| `docs/ARCHITECTURE.md` is merged to `origin/<GITHUB_WORKING_BRANCH>` | Agents use it to understand the codebase; without it they explore from scratch ([INSTALLATION.md](INSTALLATION.md) §3a) |
 | `gh auth status` succeeds | Needed to open PRs |
 | `gitleaks version` works | Every push is blocked without it |
 | The repo is cloned in `../src/<repo>` (beside the factory folder) with an `https://github.com/...` origin | The factory builds there; worktrees go in `../src/.worktrees/` ([INSTALLATION.md](INSTALLATION.md) step 3) |
