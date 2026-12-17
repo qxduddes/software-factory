@@ -148,6 +148,8 @@ Then, in Jira: fix the ticket description if it was the problem, remove the `fac
 
 **C. Drop it.** Remove the worktree and branch as in B, and handle the ticket manually.
 
+**If a run crashed or the session closed mid-run**, there is no `factory-blocked` label or comment: the ticket is usually stuck in **In Progress** and a worktree may exist. A re-run refuses both. Check `git -C ../src/<repo> worktree list`; if the worktree has work you want, use A. Otherwise remove the worktree and branch as in B (skip what doesn't exist), move the ticket back to **To Do** in Jira, and run `/factory` again.
+
 ---
 
 ## 8. When the push hook blocks something
@@ -162,21 +164,24 @@ Every push and PR from a factory session goes through `.claude/hooks/verify-befo
 | `pushing to main/master/<base>` / `force/delete pushes` | Unsafe push | Push only the ticket branch, no force |
 | `PRs must target <branch>` | `--base` missing or not `GITHUB_WORKING_BRANCH` | Use `--base <GITHUB_WORKING_BRANCH>` |
 | `GITHUB_WORKING_BRANCH is not set or not a plain branch name` | Working branch missing in `.claude/settings.local.json` | Add it (INSTALLATION.md step 3) |
-| `diff touches protected paths` | Change to CI, `.claude/`, `CLAUDE.md`, `.mcp.json` or `.env*` | A human makes that change separately |
+| `diff touches protected paths` | Change to CI, `.claude/`, `CLAUDE.md`, `.mcp.json`, `.env*`, `phpunit.xml` or registry configs | A human makes that change separately |
 | `gitleaks found secrets` | A secret is in the commits | Remove it **and rotate the secret**; rewrite the commits |
 | `gitleaks is not installed` | Missing tool | `brew install gitleaks` |
 | `tests failed` / `linter failed` | Red suite | Fix in the worktree |
-| `no test setup found` | No `package.json` / `pyproject.toml` / `pytest.ini` / `go.mod`, and code changed | Add tests to the repo, or keep the ticket docs-only |
+| `FACTORY_TEST_CMD failed` | The configured test command failed (or dependencies aren't installed in the worktree) | Fix in the worktree; run `composer install` / `npm ci` there first |
+| `no test setup found` | No `FACTORY_TEST_CMD`, no `package.json` test script, `pyproject.toml` / `pytest.ini` / `go.mod`, and code changed | Set `FACTORY_TEST_CMD` (INSTALLATION.md step 3; required for PHP), add tests, or keep the ticket docs-only |
 | `Merging pull requests is reserved for humans` | Someone tried to merge, mark a PR ready, or enable auto-merge | Do it on GitHub yourself |
 | `PRs must be opened as drafts` | `gh pr create` without `--draft` | Add `--draft` |
 | `access to credentials is not allowed` | Command touched `~/.ssh`, `~/.aws`, gh tokens, keychain | Agents never need credentials; investigate why it tried |
 | `'gh …' is not allowed in factory sessions` | gh subcommand outside the allowlist (e.g. `gh api`, `gh secret`) | Do it yourself outside a factory session |
 | `git aliases and low-level push commands` | `alias.*`, `send-pack`, `subtree push` | Use plain `git push` |
 | `diff adds or changes symlinks` | Symlink in the commits | Replace with a real file |
-| `package.json test/lint scripts changed` | Agent edited the commands the hook runs | Human reviews and commits that change |
+| `package.json test/lint scripts changed` / `composer.json scripts changed` | Agent edited commands the hook or `composer install` runs | Human reviews and commits that change |
 | `GITHUB_URL is not set` / `origin … URL is not the configured repo` | The worktree's repo isn't the configured repo | Fix `.claude/settings.local.json` or the clone's `origin` (INSTALLATION.md §11) |
 | `origin must be an https://github.com remote` | Product repo uses an SSH remote | `git remote set-url origin https://github.com/OWNER/REPO.git` |
 | `git does not use gh as the github.com credential helper` | Pushes would use your own credentials | `gh auth setup-git` |
+| `Atlassian write … targets '…', but this run is for …` / `may only move … to` | A Jira write aimed at another ticket or status (often injected ticket text) | Don't retry; read the ticket and the agent's output |
+| `no confirmed ticket for this run` | A Jira write happened before the `/factory` target confirmation | Start the run with `/factory <ticket-url>` |
 | `factory hook error at line N (failing closed)` | The hook itself failed (e.g. worktree is not a git repo) | Fix the cause; the push was blocked, not allowed |
 
 The hook applies to the **whole factory folder**: any session started here blocks pushes outside a ticket worktree. Do your own unrelated git work from another folder.
