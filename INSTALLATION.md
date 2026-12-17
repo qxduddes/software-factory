@@ -51,6 +51,11 @@ Pushes and PRs run as **your own GitHub account** (through `gh`). The factory ne
    - `GITHUB_URL`: the GitHub repo. The push hook refuses any push or PR whose `origin` (fetch or push URL) is a different repo.
    - `GITHUB_WORKING_BRANCH`: the branch worktrees start from and PRs target. It must exist on `origin`. The push hook blocks PRs with any other `--base`, and pushes to this branch, `main` or `master`.
    - `PROJECT_URL`: the **local path** of your clone (not a URL). `/factory` checks its `origin` matches `GITHUB_URL` and refuses the factory folder itself.
+   - `FACTORY_TEST_CMD` (optional): the test/lint command the push hook runs in the worktree, overriding auto-detection (npm `test` script, pytest, `go test`). **Set it for PHP/Laravel repos**, which are not auto-detected. It runs with outbound network denied (localhost still allowed), so it must not install anything: the QA agent runs `composer install` first. Point tests at a throwaway database, never your dev data: Laravel tests using `RefreshDatabase` wipe whatever database they reach. For example, if the suite runs on SQLite:
+
+     ```json
+     "FACTORY_TEST_CMD": "DB_CONNECTION=sqlite DB_DATABASE=:memory: vendor/bin/phpunit"
+     ```
    - `src/` is outside the factory folder, so it must be added as a directory the session may use. Add it to the same file. This one entry gives both the file tools and the Bash sandbox write access, so `git worktree add`, installs and tests under `src/` work:
 
    ```json
@@ -79,7 +84,7 @@ This requires a PR with one approval and blocks force pushes and deletions. The 
 
 ## 5. Sandbox
 
-`.claude/settings.json` turns on the Claude Code sandbox for every Bash command (including subagents): writes are limited to the factory folder plus `../src` (added as an additional directory in step 3), credential files are unreadable, and network access is limited to GitHub and the npm/PyPI/Go registries. Commands cannot opt out of it.
+`.claude/settings.json` turns on the Claude Code sandbox for every Bash command (including subagents): writes are limited to the factory folder plus `../src` (added as an additional directory in step 3), credential files are unreadable, and network access is limited to GitHub and the npm/PyPI/Packagist/Go registries. Commands cannot opt out of it.
 
 - If tests or installs need another host, add it to `sandbox.network.allowedDomains`.
 - The push hook itself runs outside the sandbox; it runs the tests with outbound network denied (`sandbox-exec`).
@@ -119,14 +124,14 @@ A rejected or blocked ticket keeps its worktree locally; nothing is pushed.
 - commit messages outside `<type>(<TICKET-KEY>): <summary>` (types from CLAUDE.md, ≤ 72 chars, no trailing period);
 - pushes to `main`/`master`/the working branch, force or delete pushes, and PRs not targeting `--base <GITHUB_WORKING_BRANCH>`;
 - any PR not opened as a draft; any merge, marking a PR ready for review, or enabling auto-merge, however it is spelled;
-- diffs touching protected paths (human-only): all of `.github/`, other CI configs, `.husky/`, `.gitmodules`, `CODEOWNERS`, `.claude/`, `CLAUDE.md`, `.mcp.json`, `.env*`, and package-registry configs (`.npmrc`, `.yarnrc`, `.pypirc`, `pip.conf`);
-- symlinks in the diff, and changes to the `package.json` test/lint scripts;
+- diffs touching protected paths (human-only): all of `.github/`, other CI configs, `.husky/`, `.gitmodules`, `CODEOWNERS`, `.claude/`, `CLAUDE.md`, `.mcp.json`, `.env*`, package-registry configs (`.npmrc`, `.yarnrc`, `.pypirc`, `pip.conf`, composer `auth.json`) and `phpunit.xml(.dist)`;
+- symlinks in the diff, and changes to the `package.json` test/lint scripts or any `composer.json` script;
 - secrets found by gitleaks;
-- failing tests or lint; a missing test setup also blocks unless the diff only touches `*.md` / `docs/`;
+- failing tests or lint (`FACTORY_TEST_CMD` if set, else auto-detected); a missing test setup also blocks unless the diff only touches `*.md` / `docs/`;
 - credential access (`~/.ssh`, `~/.aws`, gh tokens, `GH_TOKEN`, keychain), `gh` subcommands outside a small allowlist, git aliases and low-level push commands;
 - its own errors and timeouts (it fails closed).
 
-A second hook, `.claude/hooks/atlassian-scope.sh`, runs before every Atlassian tool call: reads pass; the only writes allowed are status changes (builder), status changes and comments (release-ops), and status changes, comments and the blocked label (the `/factory` session).
+A second hook, `.claude/hooks/atlassian-scope.sh`, runs before every Atlassian tool call: reads pass; the only writes allowed are the move to `In Progress` (builder), the move to `Code Review` and comments (release-ops), and comments and the blocked label (the `/factory` session). Every write must target the ticket you confirmed: `/factory` pins its key in `../src/.worktrees/.review/CURRENT_TICKET`, and the hook blocks writes to any other issue. The destination status is checked when the transition names it (`targetStatus`, v2 endpoint); a transition chosen by id on the v1 endpoint can't be checked, which is one more reason to move to v2 (§12).
 
 Because the hook covers the whole factory directory, any Claude session started here blocks pushes made outside a ticket worktree.
 
